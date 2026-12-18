@@ -109,6 +109,7 @@ fn load_fasta_not_gzipped(filename: &PathBuf) -> io::Result<Vec<(String, String,
     for line in reader.lines() {
         let text = line?;
         if text.len() == 0 {continue;}
+        if name.len() == 0 && text.starts_with(';') {continue;}  // comment lines before first record
         if text.starts_with('>') {
             if name.len() > 0 {
                 sequence.make_ascii_uppercase();
@@ -143,6 +144,7 @@ fn load_fasta_gzipped(filename: &PathBuf) -> io::Result<Vec<(String, String, Str
     for line in reader.lines() {
         let text = line?;
         if text.len() == 0 {continue;}
+        if name.len() == 0 && text.starts_with(';') {continue;}  // comment lines before first record
         if text.starts_with('>') {
             if name.len() > 0 {
                 sequence.make_ascii_uppercase();
@@ -264,6 +266,29 @@ mod tests {
         assert_eq!(fasta, vec![("seq_1".to_string(), "123 456".to_string(), "ACGAT".to_string()),
                                ("seq_2".to_string(), "abc".to_string(), "GGTA".to_string()),
                                ("seq_3".to_string(), "".to_string(), "CTCGCATCAG".to_string())]);
+    }
+
+    #[test]
+    fn test_load_fasta_3() {
+        // ';' comment lines before the first record are skipped.
+        let (path, _dir) = make_test_file(";comment\n\
+                                           ;~key: value\n\
+                                           >seq_1 123 456\nACGAT\n\
+                                           >seq_2 abc\nGGTA\n");
+        let fasta = load_fasta(&path);
+        assert_eq!(fasta, vec![("seq_1".to_string(), "123 456".to_string(), "ACGAT".to_string()),
+                               ("seq_2".to_string(), "abc".to_string(), "GGTA".to_string())]);
+    }
+
+    #[test]
+    fn test_load_fasta_4() {
+        let (path, _dir) = make_gzipped_test_file(";comment\n\
+                                                   ;~key: value\n\
+                                                   >seq_1 123 456\nACGAT\n\
+                                                   >seq_2 abc\nGGTA\n");
+        let fasta = load_fasta(&path);
+        assert_eq!(fasta, vec![("seq_1".to_string(), "123 456".to_string(), "ACGAT".to_string()),
+                               ("seq_2".to_string(), "abc".to_string(), "GGTA".to_string())]);
     }
 
     #[test]
