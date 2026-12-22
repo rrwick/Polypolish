@@ -9,7 +9,7 @@
 // Public License for more details. You should have received a copy of the GNU General Public
 // License along with Polypolish. If not, see <http://www.gnu.org/licenses/>.
 
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -137,7 +137,7 @@ fn load_fasta_not_gzipped(filename: &PathBuf) -> io::Result<Vec<(String, String,
 fn load_fasta_gzipped(filename: &PathBuf) -> io::Result<Vec<(String, String, String)>> {
     let mut fasta_seqs = Vec::new();
     let file = File::open(&filename)?;
-    let reader = BufReader::new(GzDecoder::new(file));
+    let reader = BufReader::new(MultiGzDecoder::new(file));
     let mut name = String::new();
     let mut description = String::new();
     let mut sequence = String::new();
@@ -289,6 +289,20 @@ mod tests {
         let fasta = load_fasta(&path);
         assert_eq!(fasta, vec![("seq_1".to_string(), "123 456".to_string(), "ACGAT".to_string()),
                                ("seq_2".to_string(), "abc".to_string(), "GGTA".to_string())]);
+    }
+
+    #[test]
+    fn test_load_fasta_multi_member_gzip() {
+        // A gzip member boundary can fall in the middle of a sequence line (e.g. in BGZF).
+        let (path, _dir) = make_gzipped_test_file(">seq_1\nACG");
+        let file = File::options().append(true).open(&path).unwrap();
+        let mut encoder = GzEncoder::new(file, Compression::default());
+        encoder.write_all(b"AT\n>seq_2\nGGTA\n").unwrap();
+        encoder.finish().unwrap();
+
+        let fasta = load_fasta(&path);
+        assert_eq!(fasta, vec![("seq_1".to_string(), String::new(), "ACGAT".to_string()),
+                               ("seq_2".to_string(), String::new(), "GGTA".to_string())]);
     }
 
     #[test]
